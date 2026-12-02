@@ -1,6 +1,6 @@
 # bedrock-account-http ChangeLog
 
-## 9.3.0 - TBD
+## 9.3.0 - 2026-12-02
 
 ### Added
 - Allow meter creation to use account policy as the base for per-account
