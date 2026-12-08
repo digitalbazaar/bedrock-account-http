@@ -1,5 +1,14 @@
 # bedrock-account-http ChangeLog
 
+## 9.4.0 - 2026-12-dd
+
+### Added
+- Add `newAccountAuthentication` config option for the authentication a new
+  account needs before it gets a session. `'none'` logs the new account in when
+  it is created. `'login'` creates no session, so the account holder must log
+  in first. The default, `null`, leaves the choice to `autoLoginNewAccounts`,
+  so existing deployments see no change. Any other value fails at startup.
+
 ## 9.3.0 - 2026-12-02
 
 ### Added

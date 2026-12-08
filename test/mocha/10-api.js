@@ -137,6 +137,72 @@ describe('bedrock-account-http', function bedrockAccountHttp() {
       });
   });
 
+  describe('post / with newAccountAuthentication', function() {
+    const cfg = config['account-http'];
+    let saved;
+    beforeEach(function() {
+      saved = {
+        newAccountAuthentication: cfg.newAccountAuthentication,
+        autoLoginNewAccounts: cfg.autoLoginNewAccounts
+      };
+    });
+    afterEach(function() {
+      Object.assign(cfg, saved);
+    });
+
+    // a session cookie is only set when the new account is logged in
+    // (`saveUninitialized` is false)
+    function hasSession(result) {
+      const cookies = result.headers['set-cookie'] || [];
+      return cookies.some(c => c.startsWith('bedrock.sid='));
+    }
+
+    it('should not log in the new account when set to "login"',
+      async function() {
+        cfg.newAccountAuthentication = 'login';
+        cfg.autoLoginNewAccounts = true;
+        const result = await api.post('/', {
+          email: 'authn-login@digitalbazaar.com'
+        });
+        result.status.should.equal(201);
+        hasSession(result).should.equal(false);
+      });
+    it('should log in the new account when set to "none"', async function() {
+      cfg.newAccountAuthentication = 'none';
+      cfg.autoLoginNewAccounts = false;
+      const result = await api.post('/', {
+        email: 'authn-none@digitalbazaar.com'
+      });
+      result.status.should.equal(201);
+      hasSession(result).should.equal(true);
+    });
+    it('should follow autoLoginNewAccounts when not set', async function() {
+      cfg.newAccountAuthentication = null;
+      cfg.autoLoginNewAccounts = true;
+      const result1 = await api.post('/', {
+        email: 'authn-unset-on@digitalbazaar.com'
+      });
+      result1.status.should.equal(201);
+      hasSession(result1).should.equal(true);
+
+      cfg.autoLoginNewAccounts = false;
+      const result2 = await api.post('/', {
+        email: 'authn-unset-off@digitalbazaar.com'
+      });
+      result2.status.should.equal(201);
+      hasSession(result2).should.equal(false);
+    });
+    it('should return 500 and create no account for an invalid value',
+      async function() {
+        cfg.newAccountAuthentication = 'unknown';
+        const email = 'authn-invalid@digitalbazaar.com';
+        const result = await api.post('/', {email});
+        result.status.should.equal(500);
+        const exists = await api.get('/', {exists: true, email});
+        exists.status.should.equal(404);
+      });
+  });
+
   describe('post / with a telephone number', function() {
     it('should create an account from a telephone number alone',
       async function() {
