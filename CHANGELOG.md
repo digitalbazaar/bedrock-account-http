@@ -8,6 +8,11 @@
   it is created. `'login'` creates no session, so the account holder must log
   in first. The default, `null`, leaves the choice to `autoLoginNewAccounts`,
   so existing deployments see no change. Any other value fails at startup.
+- Record an account's first completed login as `meta.firstAuthenticated` (ms
+  since epoch). It is set on the first non-`session`
+  `bedrock-passport.authenticate` event for the account and never changed
+  after. Session checks and auto-login do not set it. A failure to write it is
+  logged and does not fail the login.
 
 ## 9.3.0 - 2026-12-02
 
