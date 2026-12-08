@@ -52,6 +52,13 @@ describe('first authentication marker', function() {
     should.not.exist(meta.firstAuthenticated);
   });
 
+  it('should not be set by other strategies', async function() {
+    const {id} = await insertAccount();
+    await emitAuthenticate({strategy: 'some-api-key-strategy', id});
+    const {meta} = await brAccount.get({id});
+    should.not.exist(meta.firstAuthenticated);
+  });
+
   it('should be set once by concurrent logins', async function() {
     const {id} = await insertAccount();
     await Promise.all([
