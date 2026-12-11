@@ -1,6 +1,6 @@
 # bedrock-account-http ChangeLog
 
-## 9.4.0 - 2026-12-dd
+## 9.4.0 - 2026-12-11
 
 ### Added
 - Add `newAccountAuthentication` config option for the authentication a new
