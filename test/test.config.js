@@ -19,3 +19,19 @@ config.mongodb.dropCollections.collections = [];
 
 // enable sessions
 config.express.useSession = true;
+
+// per-account policies; account B is in both settings, so its
+// `policyOverrides` entry is used
+config['account-http'].accountPolicies = {
+  'urn:uuid:5d8c2f0e-6a4b-4e7d-9a3c-1b2e3f4a5b01': {
+    meters: {create: {'urn:uuid:product-a': true}}
+  },
+  'urn:uuid:5d8c2f0e-6a4b-4e7d-9a3c-1b2e3f4a5b02': {
+    meters: {create: {'urn:uuid:from-account-policies': true}}
+  }
+};
+config.account.policyOverrides = {
+  'urn:uuid:5d8c2f0e-6a4b-4e7d-9a3c-1b2e3f4a5b02': {
+    meters: {create: {'urn:uuid:from-policy-overrides': true}}
+  }
+};
