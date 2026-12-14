@@ -6,6 +6,7 @@ import {_deserializeUser} from '@bedrock/passport';
 import {config} from '@bedrock/core';
 // apisauce is a wrapper around axios that provides improved error handling
 import {create} from 'apisauce';
+import {handlers} from '@bedrock/account-http';
 import https from 'node:https';
 import {mockData} from '../mock.data.js';
 import {randomUUID} from 'node:crypto';
@@ -305,6 +306,67 @@ describe('bedrock-account-http', function bedrockAccountHttp() {
         details.value.should.equal('***MASKED***');
       });
 
+  });
+
+  describe('get /:account/policy', function() {
+    it('should return the effective policy', async function() {
+      const {account: {id}} = accounts['policy-a@example.com'];
+      stubPassportStub('policy-a@example.com');
+      const result = await api.get(`/${id}/policy`);
+      result.status.should.equal(200);
+      result.data.should.deep.equal(
+        {meters: {create: {'urn:uuid:product-a': true}}});
+    });
+
+    it('should prefer policyOverrides over accountPolicies', async function() {
+      const {account: {id}} = accounts['policy-b@example.com'];
+      stubPassportStub('policy-b@example.com');
+      const result = await api.get(`/${id}/policy`);
+      result.status.should.equal(200);
+      result.data.should.deep.equal(
+        {meters: {create: {'urn:uuid:from-policy-overrides': true}}});
+    });
+
+    it('should return 403 for another account', async function() {
+      const {account: {id}} = accounts['policy-a@example.com'];
+      stubPassportStub(emails.alpha);
+      const result = await api.get(`/${id}/policy`);
+      result.status.should.equal(403);
+      result.data.type.should.equal('NotAllowedError');
+    });
+  });
+
+  describe('post /:account/meters', function() {
+    before(function() {
+      if(!handlers._HANDLERS.createMeter) {
+        handlers.setCreateMeterHandler({handler: async ({meter}) => ({meter})});
+      }
+    });
+
+    it('should create a meter for an allowed product', async function() {
+      const {account: {id}} = accounts['policy-a@example.com'];
+      stubPassportStub('policy-a@example.com');
+      const meter = {
+        controller: 'did:example:controller',
+        product: {id: 'urn:uuid:product-a'}
+      };
+      const result = await api.post(`/${id}/meters`, {meter});
+      result.status.should.equal(200);
+      result.data.should.deep.equal({meter});
+    });
+
+    it('should not create a meter for another product', async function() {
+      const {account: {id}} = accounts['policy-a@example.com'];
+      stubPassportStub('policy-a@example.com');
+      const result = await api.post(`/${id}/meters`, {
+        meter: {
+          controller: 'did:example:controller',
+          product: {id: 'urn:uuid:product-b'}
+        }
+      });
+      result.status.should.equal(403);
+      result.data.type.should.equal('NotAllowedError');
+    });
   });
 
   describe('get /:account', function() {

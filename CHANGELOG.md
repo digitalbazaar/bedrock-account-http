@@ -1,5 +1,26 @@
 # bedrock-account-http ChangeLog
 
+## 9.5.0 - 2026-12-dd
+
+### Added
+- Add `GET /accounts/:account/policy`, which returns the account's effective
+  policy from `getPolicy()`, including any per-account override. It has the
+  same authentication and account check as `GET /accounts/:account`.
+- When `config.account.policies` is set, assign an account its policy at its
+  first completed login, in the same update that records
+  `meta.firstAuthenticated`. The account's email may select the policy only
+  when `newAccountAuthentication` is `'login'`; otherwise the account gets
+  the default policy. An account that already has a `meta.policyId` keeps
+  it.
+
+### Changed
+- Require `@bedrock/account@^10.3.0` for account policies, `selectPolicyId()`
+  and `policyOverrides`.
+- Apply `accountPolicies` through `config.account.policyOverrides`, so every
+  caller of `getPolicy()` sees them, not only the meter route. They are
+  merged in at startup. An account listed in both keeps its
+  `policyOverrides` entry, and a warning is logged.
+
 ## 9.4.0 - 2026-12-11
 
 ### Added
