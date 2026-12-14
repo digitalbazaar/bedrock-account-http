@@ -104,26 +104,31 @@ describe('policy assignment at first login', function() {
   const FREE_ID = 'urn:uuid:3b9f6a52-2f4e-4c7a-8b1d-0c9e8f7a6d01';
   const LEGACY_ID = 'urn:uuid:3b9f6a52-2f4e-4c7a-8b1d-0c9e8f7a6d02';
   const POLICIES_CONFIG = {
-    policies: [
-      {id: FREE_ID, name: 'Free', policy: {free: true}},
-      {id: LEGACY_ID, name: 'Legacy', policy: {}}
-    ],
-    policyAssignment: {
-      default: FREE_ID,
-      emailPatterns: [{pattern: '@digitalbazaar\\.com$', policy: LEGACY_ID}]
+    policyDefinitions: {
+      [FREE_ID]: {id: FREE_ID, name: 'Free', policy: {free: true}},
+      [LEGACY_ID]: {id: LEGACY_ID, name: 'Legacy', policy: {}}
+    },
+    defaultPolicies: {default: FREE_ID},
+    policyAssignments: {
+      emailPatterns: [
+        {pattern: '@digitalbazaar\\.com$', policyId: LEGACY_ID}
+      ],
+      accounts: {}
     }
   };
 
-  async function withConfig({account = {}, newAccountAuthentication}, fn) {
-    const savedAccount = config.account;
+  async function withConfig({policyManagement, newAccountAuthentication}, fn) {
+    const saved = config.account.policyManagement;
     const cfg = config['account-http'];
     const savedAuthn = cfg.newAccountAuthentication;
-    config.account = {...savedAccount, ...account};
+    if(policyManagement) {
+      config.account.policyManagement = structuredClone(policyManagement);
+    }
     cfg.newAccountAuthentication = newAccountAuthentication;
     try {
       return await fn();
     } finally {
-      config.account = savedAccount;
+      config.account.policyManagement = saved;
       cfg.newAccountAuthentication = savedAuthn;
     }
   }
@@ -133,7 +138,7 @@ describe('policy assignment at first login', function() {
       const {id} = await insertAccount();
       const before = await brAccount.get({id});
       await withConfig({
-        account: POLICIES_CONFIG, newAccountAuthentication: 'login'
+        policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login'
       }, async () => {
         await emitAuthenticate({strategy: 'bedrock-authn-token', id});
       });
@@ -147,7 +152,7 @@ describe('policy assignment at first login', function() {
     async function() {
       const {id} = await insertAccount();
       await withConfig({
-        account: POLICIES_CONFIG, newAccountAuthentication: null
+        policyManagement: POLICIES_CONFIG, newAccountAuthentication: null
       }, async () => {
         await emitAuthenticate({strategy: 'bedrock-authn-token', id});
       });
@@ -162,7 +167,7 @@ describe('policy assignment at first login', function() {
     };
     await brAccount.insert({account, meta: {policyId: FREE_ID}});
     await withConfig({
-      account: POLICIES_CONFIG, newAccountAuthentication: 'login'
+      policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login'
     }, async () => {
       await emitAuthenticate({strategy: 'bedrock-authn-token', id: account.id});
     });
@@ -185,7 +190,7 @@ describe('policy assignment at first login', function() {
     const {id} = await insertAccount();
     await emitAuthenticate({strategy: 'bedrock-authn-token', id});
     await withConfig({
-      account: POLICIES_CONFIG, newAccountAuthentication: 'login'
+      policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login'
     }, async () => {
       await emitAuthenticate({strategy: 'bedrock-authn-token', id});
     });
