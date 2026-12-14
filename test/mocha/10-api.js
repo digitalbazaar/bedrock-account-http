@@ -318,14 +318,15 @@ describe('bedrock-account-http', function bedrockAccountHttp() {
         {meters: {create: {'urn:uuid:product-a': true}}});
     });
 
-    it('should prefer policyOverrides over accountPolicies', async function() {
-      const {account: {id}} = accounts['policy-b@example.com'];
-      stubPassportStub('policy-b@example.com');
-      const result = await api.get(`/${id}/policy`);
-      result.status.should.equal(200);
-      result.data.should.deep.equal(
-        {meters: {create: {'urn:uuid:from-policy-overrides': true}}});
-    });
+    it('should prefer policyAssignments.accounts over accountPolicies',
+      async function() {
+        const {account: {id}} = accounts['policy-b@example.com'];
+        stubPassportStub('policy-b@example.com');
+        const result = await api.get(`/${id}/policy`);
+        result.status.should.equal(200);
+        result.data.should.deep.equal(
+          {meters: {create: {'urn:uuid:from-policy-overrides': true}}});
+      });
 
     it('should return 403 for another account', async function() {
       const {account: {id}} = accounts['policy-a@example.com'];
