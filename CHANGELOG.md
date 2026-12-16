@@ -11,10 +11,10 @@
   update that records `meta.firstAuthenticated`. The account's email may
   select the policy only when `newAccountAuthentication` is `'login'`;
   otherwise the account gets the default policy. An account that already has
-  a `meta.policyId` keeps it.
+  a `meta.policy` keeps it. The policy's ID is stored in `meta.policy.id`.
 
 ### Changed
-- Require `@bedrock/account@^11.0.0` for account policies,
+- Require `@bedrock/account@^10.3.0` for account policies,
   `selectPolicyId()` and per-account policies in
   `config.account.policyManagement.policyAssignments.accounts`.
 - Apply `accountPolicies` through
