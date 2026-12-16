@@ -19,9 +19,22 @@ account policy.
 When `config.account.policyManagement.policyDefinitions` has any entries, an
 account is assigned its policy at its first completed login, in the same
 update that records `meta.firstAuthenticated`. The account's email may select
-the policy only when `newAccountAuthentication` is `'login'`, because only
-then has the login proved the email; otherwise the account gets the default
-policy. This holds only for accounts created after `'login'` was turned on.
+the policy only if that login proved the email; otherwise the account gets the
+default policy. The login counts as proof when all of these are true:
+
+- `newAccountAuthentication` is `'login'`, and was when the account was
+  created.
+- It was a multifactor login, which checks the account's required
+  authentication methods.
+- The required methods include one listed in `emailAuthenticationMethods`. If
+  an entry is a choice of methods, such as email or SMS, all of them must be
+  listed.
+
+`emailAuthenticationMethods` is empty by default, so emails select no policies
+until it is set, e.g., to `['login-email-challenge']`. Anyone can ask for a
+login code with any method name, so list only methods whose codes the
+application always sends to the account's email. Do not list a method that
+sends codes to a recovery email.
 
 For a deployment with existing accounts, turn on `'login'` before or together
 with policies, and set `defaultPolicies.legacy` in `policyManagement` with

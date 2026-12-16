@@ -9,9 +9,14 @@
 - When `config.account.policyManagement.policyDefinitions` has any entries,
   assign an account its policy at its first completed login, in the same
   update that records `meta.firstAuthenticated`. The account's email may
-  select the policy only when `newAccountAuthentication` is `'login'`;
-  otherwise the account gets the default policy. An account that already has
-  a `meta.policy` keeps it. The policy's ID is stored in `meta.policy.id`.
+  select the policy only if the login proved it; otherwise the account gets
+  the default policy. An account that already has a `meta.policy` keeps it.
+  The policy's ID is stored in `meta.policy.id`.
+- Add `config['account-http'].emailAuthenticationMethods`, the authentication
+  methods that prove an account's email. A first login proves the email when
+  `newAccountAuthentication` is `'login'` and the account's required
+  authentication methods include one of these. Defaults to an empty list, so
+  emails select no policies until it is set.
 
 ### Changed
 - Require `@bedrock/account@^10.3.0` for account policies,
