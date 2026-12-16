@@ -22,10 +22,13 @@ update that records `meta.firstAuthenticated`. The account's email may select
 the policy only when `newAccountAuthentication` is `'login'`, because only
 then has the login proved the email; otherwise the account gets the default
 policy. This holds only for accounts created after `'login'` was turned on.
-When turning it on for a deployment with existing accounts, set
-`defaultPolicies.legacy` in `policyManagement` with `createdBefore` at that
-time, so that older accounts, whose emails might not be proved, get the legacy
-policy instead.
+
+For a deployment with existing accounts, turn on `'login'` before or together
+with policies, and set `defaultPolicies.legacy` in `policyManagement` with
+`createdBefore` at the time policies are turned on. Older accounts then get the
+legacy policy. Without it, an older account's email might be matched without
+being proved, and an account that had already logged in would never be assigned
+a policy.
 
 The commented `accounts` section illustrates a possible future policy.
 
