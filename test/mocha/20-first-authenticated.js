@@ -12,12 +12,16 @@ const {config} = bedrock;
 const baseURL =
  `https://${config.server.host}${config['account-http'].routes.basePath}`;
 
-async function insertAccount() {
+async function insertAccount({requiredAuthenticationMethods} = {}) {
   const account = {
     id: 'urn:uuid:' + randomUUID(),
     email: `first-authn-${randomUUID()}@digitalbazaar.com`
   };
-  await brAccount.insert({account, meta: {}});
+  const meta = {};
+  if(requiredAuthenticationMethods) {
+    meta['bedrock-authn-token'] = {requiredAuthenticationMethods};
+  }
+  await brAccount.insert({account, meta});
   return account;
 }
 
@@ -117,30 +121,42 @@ describe('policy assignment at first login', function() {
     }
   };
 
-  async function withConfig({policyManagement, newAccountAuthentication}, fn) {
+  const EMAIL_METHOD = 'login-email-challenge';
+  const SMS_METHOD = 'login-sms-challenge';
+  const MULTIFACTOR = 'bedrock-authn-token.multifactor';
+
+  async function withConfig({
+    policyManagement, newAccountAuthentication,
+    emailAuthenticationMethods = [EMAIL_METHOD]
+  }, fn) {
     const saved = config.account.policyManagement;
     const cfg = config['account-http'];
     const savedAuthn = cfg.newAccountAuthentication;
+    const savedMethods = cfg.emailAuthenticationMethods;
     if(policyManagement) {
       config.account.policyManagement = structuredClone(policyManagement);
     }
     cfg.newAccountAuthentication = newAccountAuthentication;
+    cfg.emailAuthenticationMethods = emailAuthenticationMethods;
     try {
       return await fn();
     } finally {
       config.account.policyManagement = saved;
       cfg.newAccountAuthentication = savedAuthn;
+      cfg.emailAuthenticationMethods = savedMethods;
     }
   }
 
   it('should store the policy in the same update as the marker',
     async function() {
-      const {id, email} = await insertAccount();
+      const {id, email} = await insertAccount({
+        requiredAuthenticationMethods: [EMAIL_METHOD]
+      });
       const before = await brAccount.get({id});
       await withConfig({
         policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login'
       }, async () => {
-        await emitAuthenticate({strategy: 'bedrock-authn-token', id, email});
+        await emitAuthenticate({strategy: MULTIFACTOR, id, email});
       });
       const {meta} = await brAccount.get({id});
       meta.firstAuthenticated.should.be.a('number');
@@ -150,15 +166,64 @@ describe('policy assignment at first login', function() {
 
   it('should use the default policy unless new accounts must log in',
     async function() {
-      const {id, email} = await insertAccount();
+      const {id, email} = await insertAccount({
+        requiredAuthenticationMethods: [EMAIL_METHOD]
+      });
       await withConfig({
         policyManagement: POLICIES_CONFIG, newAccountAuthentication: null
       }, async () => {
-        await emitAuthenticate({strategy: 'bedrock-authn-token', id, email});
+        await emitAuthenticate({strategy: MULTIFACTOR, id, email});
       });
       const {meta} = await brAccount.get({id});
       meta.policy.should.eql({id: FREE_ID});
     });
+
+  // the email selects the policy only if the login is sure to have proved it
+  const proofCases = [{
+    title: 'the email policy when email and another method are required',
+    required: [EMAIL_METHOD, 'totp'], policyId: LEGACY_ID
+  }, {
+    title: 'the email policy when every method in a choice proves the email',
+    required: [[EMAIL_METHOD, 'login-email-link']],
+    methods: [EMAIL_METHOD, 'login-email-link'], policyId: LEGACY_ID
+  }, {
+    title: 'the default policy when only SMS is required',
+    required: [SMS_METHOD], policyId: FREE_ID
+  }, {
+    title: 'the default policy when email or SMS is required',
+    required: [[EMAIL_METHOD, SMS_METHOD]], policyId: FREE_ID
+  }, {
+    title: 'the default policy when a choice is empty',
+    required: [[]], policyId: FREE_ID
+  }, {
+    title: 'the default policy when no methods are required',
+    policyId: FREE_ID
+  }, {
+    title: 'the default policy when the login is not multifactor',
+    required: [EMAIL_METHOD], strategy: 'bedrock-authn-token',
+    policyId: FREE_ID
+  }, {
+    title: 'the default policy when no methods prove the email',
+    required: [EMAIL_METHOD], methods: [], policyId: FREE_ID
+  }];
+  for(const {
+    title, required, strategy = MULTIFACTOR, methods, policyId
+  } of proofCases) {
+    it(`should use ${title}`, async function() {
+      const {id, email} = await insertAccount({
+        requiredAuthenticationMethods: required
+      });
+      await withConfig({
+        policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login',
+        emailAuthenticationMethods: methods
+      }, async () => {
+        await emitAuthenticate({strategy, id, email});
+      });
+      const {meta} = await brAccount.get({id});
+      meta.firstAuthenticated.should.be.a('number');
+      meta.policy.should.eql({id: policyId});
+    });
+  }
 
   it('should keep an existing policy', async function() {
     const account = {
@@ -213,22 +278,24 @@ describe('policy assignment at first login', function() {
       meta.policy.should.eql({id: FREE_ID});
     });
 
-  it('should store nothing if the email changed since the login',
+  it('should store nothing if the email changed since the login completed',
     async function() {
-      const {id, email} = await insertAccount();
+      const {id, email} = await insertAccount({
+        requiredAuthenticationMethods: [EMAIL_METHOD]
+      });
       await withConfig({
         policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login'
       }, async () => {
         // does not throw, so the login is not affected
         await emitAuthenticate({
-          strategy: 'bedrock-authn-token', id, email: `old-${email}`
+          strategy: MULTIFACTOR, id, email: `old-${email}`
         });
         const {meta} = await brAccount.get({id});
         should.not.exist(meta.firstAuthenticated);
         should.not.exist(meta.policy);
 
         // the next login tries again
-        await emitAuthenticate({strategy: 'bedrock-authn-token', id, email});
+        await emitAuthenticate({strategy: MULTIFACTOR, id, email});
       });
       const {meta} = await brAccount.get({id});
       meta.firstAuthenticated.should.be.a('number');
