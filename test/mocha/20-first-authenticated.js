@@ -21,9 +21,9 @@ async function insertAccount() {
   return account;
 }
 
-function emitAuthenticate({strategy, id}) {
+function emitAuthenticate({strategy, id, email}) {
   return bedrock.events.emit('bedrock-passport.authenticate', {
-    strategy, options: {}, user: {account: {id}}
+    strategy, options: {}, user: {account: {id, email}}
   });
 }
 
@@ -135,29 +135,29 @@ describe('policy assignment at first login', function() {
 
   it('should store the policy in the same update as the marker',
     async function() {
-      const {id} = await insertAccount();
+      const {id, email} = await insertAccount();
       const before = await brAccount.get({id});
       await withConfig({
         policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login'
       }, async () => {
-        await emitAuthenticate({strategy: 'bedrock-authn-token', id});
+        await emitAuthenticate({strategy: 'bedrock-authn-token', id, email});
       });
       const {meta} = await brAccount.get({id});
       meta.firstAuthenticated.should.be.a('number');
-      meta.policyId.should.equal(LEGACY_ID);
+      meta.policy.should.eql({id: LEGACY_ID});
       meta.sequence.should.equal(before.meta.sequence + 1);
     });
 
   it('should use the default policy unless new accounts must log in',
     async function() {
-      const {id} = await insertAccount();
+      const {id, email} = await insertAccount();
       await withConfig({
         policyManagement: POLICIES_CONFIG, newAccountAuthentication: null
       }, async () => {
-        await emitAuthenticate({strategy: 'bedrock-authn-token', id});
+        await emitAuthenticate({strategy: 'bedrock-authn-token', id, email});
       });
       const {meta} = await brAccount.get({id});
-      meta.policyId.should.equal(FREE_ID);
+      meta.policy.should.eql({id: FREE_ID});
     });
 
   it('should keep an existing policy', async function() {
@@ -165,36 +165,112 @@ describe('policy assignment at first login', function() {
       id: 'urn:uuid:' + randomUUID(),
       email: `first-authn-${randomUUID()}@digitalbazaar.com`
     };
-    await brAccount.insert({account, meta: {policyId: FREE_ID}});
+    await brAccount.insert({account, meta: {policy: {id: FREE_ID}}});
     await withConfig({
       policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login'
     }, async () => {
-      await emitAuthenticate({strategy: 'bedrock-authn-token', id: account.id});
+      await emitAuthenticate({strategy: 'bedrock-authn-token', ...account});
     });
     const {meta} = await brAccount.get({id: account.id});
     meta.firstAuthenticated.should.be.a('number');
-    meta.policyId.should.equal(FREE_ID);
+    meta.policy.should.eql({id: FREE_ID});
   });
 
-  it('should not assign a policy when policies are off', async function() {
-    const {id} = await insertAccount();
-    await withConfig({newAccountAuthentication: 'login'}, async () => {
-      await emitAuthenticate({strategy: 'bedrock-authn-token', id});
+  it('should use the legacy policy before the legacy cutoff',
+    async function() {
+      // matches no email pattern, so it would otherwise get the default
+      const id = 'urn:uuid:' + randomUUID();
+      const email = `first-authn-${randomUUID()}@example.com`;
+      await brAccount.insert({account: {id, email}, meta: {}});
+      const policyManagement = structuredClone(POLICIES_CONFIG);
+      policyManagement.defaultPolicies.legacy = {
+        createdBefore: Date.now() + 60000, policyId: LEGACY_ID
+      };
+      await withConfig({
+        policyManagement, newAccountAuthentication: 'login'
+      }, async () => {
+        await emitAuthenticate({strategy: 'bedrock-authn-token', id, email});
+      });
+      const {meta} = await brAccount.get({id});
+      meta.policy.should.eql({id: LEGACY_ID});
     });
-    const {meta} = await brAccount.get({id});
-    meta.firstAuthenticated.should.be.a('number');
-    should.not.exist(meta.policyId);
-  });
 
-  it('should not assign a policy on a later login', async function() {
-    const {id} = await insertAccount();
-    await emitAuthenticate({strategy: 'bedrock-authn-token', id});
+  it('should use the default policy for an account with no email',
+    async function() {
+      const id = 'urn:uuid:' + randomUUID();
+      const telephone = `+1555${Date.now().toString().slice(-7)}`;
+      await brAccount.insert({account: {id, telephone}, meta: {}});
+      await withConfig({
+        policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login'
+      }, async () => {
+        // the token strategy gives `null` when the account has no email
+        await emitAuthenticate({
+          strategy: 'bedrock-authn-token', id, email: null
+        });
+      });
+      const {meta} = await brAccount.get({id});
+      meta.firstAuthenticated.should.be.a('number');
+      meta.policy.should.eql({id: FREE_ID});
+    });
+
+  it('should store nothing if the email changed since the login',
+    async function() {
+      const {id, email} = await insertAccount();
+      await withConfig({
+        policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login'
+      }, async () => {
+        // does not throw, so the login is not affected
+        await emitAuthenticate({
+          strategy: 'bedrock-authn-token', id, email: `old-${email}`
+        });
+        const {meta} = await brAccount.get({id});
+        should.not.exist(meta.firstAuthenticated);
+        should.not.exist(meta.policy);
+
+        // the next login tries again
+        await emitAuthenticate({strategy: 'bedrock-authn-token', id, email});
+      });
+      const {meta} = await brAccount.get({id});
+      meta.firstAuthenticated.should.be.a('number');
+      meta.policy.should.eql({id: LEGACY_ID});
+    });
+
+  it('should keep an existing policy with no ID', async function() {
+    const account = {
+      id: 'urn:uuid:' + randomUUID(),
+      email: `first-authn-${randomUUID()}@digitalbazaar.com`
+    };
+    const policy = {meters: {create: {'urn:uuid:product-a': true}}};
+    await brAccount.insert({account, meta: {policy}});
     await withConfig({
       policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login'
     }, async () => {
-      await emitAuthenticate({strategy: 'bedrock-authn-token', id});
+      await emitAuthenticate({strategy: 'bedrock-authn-token', ...account});
+    });
+    const {meta} = await brAccount.get({id: account.id});
+    meta.firstAuthenticated.should.be.a('number');
+    meta.policy.should.eql(policy);
+  });
+
+  it('should not assign a policy when policies are off', async function() {
+    const {id, email} = await insertAccount();
+    await withConfig({newAccountAuthentication: 'login'}, async () => {
+      await emitAuthenticate({strategy: 'bedrock-authn-token', id, email});
     });
     const {meta} = await brAccount.get({id});
-    should.not.exist(meta.policyId);
+    meta.firstAuthenticated.should.be.a('number');
+    should.not.exist(meta.policy);
+  });
+
+  it('should not assign a policy on a later login', async function() {
+    const {id, email} = await insertAccount();
+    await emitAuthenticate({strategy: 'bedrock-authn-token', id, email});
+    await withConfig({
+      policyManagement: POLICIES_CONFIG, newAccountAuthentication: 'login'
+    }, async () => {
+      await emitAuthenticate({strategy: 'bedrock-authn-token', id, email});
+    });
+    const {meta} = await brAccount.get({id});
+    should.not.exist(meta.policy);
   });
 });
