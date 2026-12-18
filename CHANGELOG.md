@@ -1,6 +1,6 @@
 # bedrock-account-http ChangeLog
 
-## 9.5.0 - 2026-12-dd
+## 9.5.0 - 2026-12-18
 
 ### Added
 - Add `GET /accounts/:account/policy`, which returns the account's effective
