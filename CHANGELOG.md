@@ -19,7 +19,7 @@
   emails select no policies until it is set.
 
 ### Changed
-- Require `@bedrock/account@^10.3.0` for account policies,
+- Require `@bedrock/account@^10.3.1` for account policies,
   `selectPolicyId()` and per-account policies in
   `config.account.policyManagement.policyAssignments.accounts`.
 - Apply `accountPolicies` through
