@@ -1,5 +1,34 @@
 # bedrock-account-http ChangeLog
 
+## 9.6.0 - 2026-12-dd
+
+### Added
+- Add signed account creation. A `POST` to the accounts route that invokes a
+  zcap whose root controller is in the new
+  `config['account-http'].accountCreationAllowList` creates the account and
+  always logs it in, whatever `newAccountAuthentication` and
+  `autoLoginNewAccounts` say, unless the request is already logged in. It
+  counts as registration authorization, so Turnstile is not required. The new
+  account's `meta.creator` records `{controller, invoker}`: the allow-listed
+  root controller and the controller of the key that signed the request. A
+  signed request that fails verification, or whose root controller is not in
+  the list, is rejected with a 403. The list is empty by default (it does not
+  default to the app identity DID), which rejects every signed request;
+  unsigned requests are unchanged.
+- Add `POST /accounts/zcaps/revocations/:revocationId` to revoke a zcap
+  delegated for account creation. A controller in `accountCreationAllowList`,
+  or any controller in the revoked zcap's chain, may revoke it. Signed account
+  creation rejects revoked zcaps.
+- Add `config['account-http'].authorizeZcapInvocationOptions` for zcap
+  verification limits (`maxChainLength`, `maxClockSkew`, `maxDelegationTtl`).
+- Add dependencies `@digitalbazaar/ed25519-multikey`,
+  `@digitalbazaar/ed25519-signature-2020` and
+  `@digitalbazaar/ezcap-express`.
+- Add peer dependencies `@bedrock/did-io`, `@bedrock/jsonld-document-loader`
+  and `@bedrock/zcap-storage`. The application must also load the zcap and
+  Ed25519 contexts into the document loader, e.g., via
+  `@bedrock/security-context`.
+
 ## 9.5.0 - 2026-12-18
 
 ### Added

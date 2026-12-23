@@ -1,6 +1,61 @@
 # bedrock-account-http
 HTTP APIs for Bedrock User Accounts
 
+## Signed account creation
+
+An application or service can create accounts for others by invoking a zcap
+on `POST /accounts`. List the controllers (e.g., DIDs) that may do this in
+`accountCreationAllowList`:
+
+```js
+config['account-http'].accountCreationAllowList = [
+  'did:key:z6Mk...'
+];
+```
+
+The root zcap's invocation target is the accounts route
+(`${config.server.baseUri}/accounts`) and the action is `write`. A listed
+controller can invoke it directly or delegate it, e.g., with a short
+`expires`.
+
+To revoke a delegated zcap, send it as the body of
+`POST /accounts/zcaps/revocations/:revocationId`, where `:revocationId` is the
+URL-encoded zcap ID, invoking a zcap for that URL. A listed controller or any
+controller in the revoked zcap's chain may do this. Revocations are stored
+with `@bedrock/zcap-storage` and checked on every signed request.
+
+A signed request:
+
+- creates the account and logs it in, whatever `newAccountAuthentication` and
+  `autoLoginNewAccounts` say, unless the request is already logged in to
+  another account;
+- counts as registration authorization, so `registration.authorizationRequired`
+  (e.g., Turnstile) is not checked;
+- records `meta.creator = {controller, invoker}` on the new account, where
+  `controller` is the listed root controller and `invoker` is the controller
+  of the key that signed the request (they differ with a delegated zcap).
+
+A request with zcap invocation headers that fails verification, or whose root
+controller is not listed, is rejected with a 403; it is never handled as an
+unsigned request.
+
+The list is empty by default, so every signed request is rejected and
+unsigned requests work as before. Unlike `meterCreationAllowList` in
+`@bedrock/meter-http`, it does not default to the `@bedrock/app-identity`
+development DID: that DID's seed is published, so any deployment that kept
+the default would let anyone create accounts that are logged in and skip
+registration authorization. To let the application's own identity create
+accounts, add its DID in the deployment's config:
+
+```js
+config['account-http'].accountCreationAllowList = [
+  config['app-identity'].seeds.app.id
+];
+```
+
+The application must load the zcap and Ed25519 contexts into the document
+loader, e.g., by importing `@bedrock/security-context`.
+
 ## Account policy
 
 The meter creation route checks `meters.create` in the account's policy,
